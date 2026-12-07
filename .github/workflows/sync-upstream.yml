@@ -1,0 +1,41 @@
+name: Sync fork with upstream
+on:
+  schedule:
+    - cron: '0 2 * * 1'  # 每周一 10:00（北京时间），UTC 02:00
+  workflow_dispatch:  # 也可在 Actions 页面手动触发
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          ref: X
+          fetch-depth: 0
+
+      - name: Sync with Repcz/Tool
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/Repcz/Tool.git
+          git fetch upstream
+          AHEAD=$(git rev-list --count HEAD..upstream/X)
+          echo "落后上游 $AHEAD 个提交"
+          if [ "$AHEAD" = "0" ]; then
+            echo "已是最新，无需同步"
+            exit 0
+          fi
+          # 上游每天改写历史，旧的 merge-upstream 接口一遇冲突就 409；
+          # fork 本身只有同步脚本一个独有文件，直接重置到上游再把脚本放回去最干净
+          cp .github/workflows/sync-upstream.yml /tmp/sync-upstream.yml
+          git reset --hard upstream/X
+          mkdir -p .github/workflows
+          cp /tmp/sync-upstream.yml .github/workflows/sync-upstream.yml
+          git add .github/workflows/sync-upstream.yml
+          git commit -m "Sync with upstream Repcz/Tool"
+          git push --force-with-lease origin X
+          echo "已同步"
